@@ -13,6 +13,7 @@ Examples:
 import argparse, json, math, time
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import torch
 import timm
@@ -41,6 +42,8 @@ ap.add_argument("--limit", type=int, default=0, help="debug only: use N random l
 ap.add_argument("--name", default="finetune")
 ap.add_argument("--tta", action="store_true", help="test-time augmentation: average original + flipped image")
 ap.add_argument("--eval_ckpt", default="", help="skip training; load these weights and only evaluate / predict")
+ap.add_argument("--save_probs", action="store_true",
+                help="save val + test class probabilities to results/probs/ (input for src/ensemble.py)")
 a = ap.parse_args()
 
 set_seed()
@@ -133,9 +136,23 @@ def predict(dl):
         with torch.autocast(device_type=dev, dtype=torch.float16, enabled=use_amp):
             prob = model(x).float().softmax(1)            # 67 class probabilities per image
             if a.tta:                                     # also look at the mirrored image
-                prob = prob + model(torch.flip(x, dims=[3])).float().softmax(1)
-        out.append(prob.argmax(1).cpu())                  # highest probability = predicted class
-    return torch.cat(out).numpy()
+                prob = (prob + model(torch.flip(x, dims=[3])).float().softmax(1)) / 2
+        out.append(prob.cpu())
+    return torch.cat(out).numpy()                         # (n_images, 67); argmax(1) = predicted class
+
+
+def test_loader():
+    sample = pd.read_csv(root / "sample_submission.csv")
+    test = pd.DataFrame({"file_path": [f"test/{i}.jpg" for i in sample["id"]], "y": -1})
+    return sample, loader(test, eval_tf, shuffle=False)
+
+
+def save_probs(split, ids, probs):
+    Path("results/probs").mkdir(parents=True, exist_ok=True)
+    fn = f"results/probs/{a.name}_{split}.npz"
+    np.savez_compressed(fn, ids=np.asarray(ids).astype(str), probs=probs.astype(np.float16),
+                        model=a.model, fold=a.fold, img=a.img, tta=a.tta)
+    print("probs ->", fn)
 
 
 # ---------------------------------------------------------------------------
@@ -150,7 +167,7 @@ if a.eval_ckpt:                                           # reuse trained weight
     model.load_state_dict(torch.load(a.eval_ckpt, map_location=dev))
     ckpt = Path(a.eval_ckpt)
     if val_loader is not None:
-        best_acc = float((predict(val_loader) == va_df["y"].values).mean())
+        best_acc = float((predict(val_loader).argmax(1) == va_df["y"].values).mean())
         print(f"eval {ckpt.name}  tta={a.tta}  val_acc {best_acc:.4f}")
 
 for ep in range(1, 0 if a.eval_ckpt else a.epochs + 1):
@@ -170,7 +187,7 @@ for ep in range(1, 0 if a.eval_ckpt else a.epochs + 1):
 
     msg = f"epoch {ep}/{a.epochs}  train_loss {total / n:.3f}"
     if val_loader is not None:
-        acc = float((predict(val_loader) == va_df["y"].values).mean())
+        acc = float((predict(val_loader).argmax(1) == va_df["y"].values).mean())
         history.append(round(acc, 4))
         msg += f"  val_acc {acc:.4f}"
         if acc > best_acc:                                # keep the best epoch's weights
@@ -190,13 +207,21 @@ rec = dict(name=a.name, user=who(), model=a.model, fold=a.fold, seed=SEED, val_a
 if val_loader is not None:
     print(f"best val_acc {best_acc:.4f} at epoch {best_ep}; weights -> {ckpt}")
     rec.update(val_acc=best_acc, best_epoch=best_ep)
+    if a.save_probs:
+        if not a.eval_ckpt:                               # model holds the LAST epoch; reload the best one
+            model.load_state_dict(torch.load(ckpt, map_location=dev))
+        save_probs("val", va_df["id"].values, predict(val_loader))
+        sample, tl = test_loader()
+        save_probs("test", sample["id"].values, predict(tl))
 else:
     # fold == -1: trained on everything; save final weights and predict the test set
     if not a.eval_ckpt:
         torch.save(model.state_dict(), ckpt)
-    sample = pd.read_csv(root / "sample_submission.csv")
-    test = pd.DataFrame({"file_path": [f"test/{i}.jpg" for i in sample["id"]], "y": -1})
-    pred = predict(loader(test, eval_tf, shuffle=False))
+    sample, tl = test_loader()
+    probs = predict(tl)
+    if a.save_probs:
+        save_probs("test", sample["id"].values, probs)
+    pred = probs.argmax(1)
     sub = pd.DataFrame({"id": sample["id"], "label": [classes[i] for i in pred]})
     assert len(sub) == len(sample) and sub["id"].is_unique
     Path("submissions").mkdir(exist_ok=True)
