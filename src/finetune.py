@@ -42,6 +42,10 @@ ap.add_argument("--limit", type=int, default=0, help="debug only: use N random l
 ap.add_argument("--name", default="finetune")
 ap.add_argument("--tta", action="store_true", help="test-time augmentation: average original + flipped image")
 ap.add_argument("--eval_ckpt", default="", help="skip training; load these weights and only evaluate / predict")
+ap.add_argument("--accum", type=int, default=1,
+                help="gradient accumulation: effective batch = bs * accum (big models on small GPUs)")
+ap.add_argument("--set_img_size", action="store_true",
+                help="pass --img to the model (needed for ViT/Swin at a non-native resolution; not for ConvNeXt)")
 ap.add_argument("--save_probs", action="store_true",
                 help="save val + test class probabilities to results/probs/ (input for src/ensemble.py)")
 a = ap.parse_args()
@@ -66,7 +70,8 @@ va_df = df[df["fold"] == a.fold]                          # empty when fold == -
 # ---------------------------------------------------------------------------
 # 3. Model: pretrained backbone + a NEW classifier layer with 67 outputs
 # ---------------------------------------------------------------------------
-model = timm.create_model(a.model, pretrained=True, num_classes=len(classes)).to(dev)
+extra = {"img_size": a.img} if a.set_img_size else {}    # ViT/Swin: resize position embeddings to --img
+model = timm.create_model(a.model, pretrained=True, num_classes=len(classes), **extra).to(dev)
 
 # Preprocessing. Training uses random augmentation so the network sees a slightly
 # different version of each image every epoch (fights overfitting on 5k images).
@@ -116,7 +121,8 @@ opt = torch.optim.AdamW([{"params": body, "lr": a.lr}, {"params": head, "lr": a.
                         weight_decay=a.wd)
 
 # Learning-rate schedule: 1 epoch of warmup (ramp up from ~0), then cosine decay to 0.
-steps, warm = a.epochs * len(train_loader), len(train_loader)
+per_ep = len(train_loader) // a.accum                     # optimizer steps per epoch
+steps, warm = a.epochs * per_ep, per_ep
 def lr_factor(s):
     if s < warm:
         return (s + 1) / warm
@@ -173,15 +179,17 @@ if a.eval_ckpt:                                           # reuse trained weight
 for ep in range(1, 0 if a.eval_ckpt else a.epochs + 1):
     model.train()                                         # training mode
     t0, total, n = time.time(), 0.0, 0
-    for x, y in train_loader:
+    opt.zero_grad(set_to_none=True)
+    for i, (x, y) in enumerate(train_loader):
         x, y = x.to(dev, non_blocking=True), y.to(dev, non_blocking=True)
         with torch.autocast(device_type=dev, dtype=torch.float16, enabled=use_amp):
             loss = loss_fn(model(x), y)                   # forward pass: how wrong are we?
-        opt.zero_grad(set_to_none=True)
-        scaler.scale(loss).backward()                     # backward pass: compute gradients
-        scaler.step(opt)                                  # nudge every parameter downhill
-        scaler.update()
-        sched.step()
+        scaler.scale(loss / a.accum).backward()           # backward pass: gradients ADD UP across batches
+        if (i + 1) % a.accum == 0:                        # every `accum` batches: one real update
+            scaler.step(opt)                              # nudge every parameter downhill
+            scaler.update()
+            sched.step()
+            opt.zero_grad(set_to_none=True)
         total += loss.item() * len(y)
         n += len(y)
 
@@ -201,7 +209,7 @@ for ep in range(1, 0 if a.eval_ckpt else a.epochs + 1):
 stamp = time.strftime("%Y%m%d-%H%M%S")
 rec = dict(name=a.name, user=who(), model=a.model, fold=a.fold, seed=SEED, val_acc=None,
            best_epoch=None, epochs=a.epochs, lr=a.lr, head_lr=a.head_lr, wd=a.wd,
-           smoothing=a.smoothing, bs=a.bs, img=a.img, limit=a.limit, tta=a.tta,
+           smoothing=a.smoothing, bs=a.bs, accum=a.accum, img=a.img, limit=a.limit, tta=a.tta,
            eval_ckpt=a.eval_ckpt, history=history, time=stamp)
 
 if val_loader is not None:
