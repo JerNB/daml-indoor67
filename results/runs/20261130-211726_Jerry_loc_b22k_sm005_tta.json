@@ -1,0 +1,22 @@
+{
+ "name": "loc_b22k_sm005_tta",
+ "user": "Jerry",
+ "model": "convnext_base.fb_in22k_ft_in1k",
+ "fold": 0,
+ "seed": 42,
+ "val_acc": 0.9043151969981238,
+ "best_epoch": 0,
+ "epochs": 10,
+ "lr": 0.0001,
+ "head_lr": 0.002,
+ "wd": 0.05,
+ "smoothing": 0.05,
+ "bs": 16,
+ "accum": 1,
+ "img": 288,
+ "limit": 0,
+ "tta": true,
+ "eval_ckpt": "data/checkpoints/loc_b22k_sm005.pt",
+ "history": [],
+ "time": "20261130-211726"
+}

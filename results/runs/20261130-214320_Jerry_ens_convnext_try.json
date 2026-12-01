@@ -1,0 +1,28 @@
+{
+ "name": "ens_convnext_try",
+ "user": "Jerry",
+ "model": "ensemble",
+ "fold": 0,
+ "val_acc": 0.9146341463414634,
+ "members": [
+  "loc_l22k_tta",
+  "loc_b22k_sm005_tta",
+  "loc_l22k",
+  "loc_b22k_sm005"
+ ],
+ "weights": [
+  0.25,
+  0.25,
+  0.25,
+  0.25
+ ],
+ "test_members": [
+  "loc_l22k_tta",
+  "loc_b22k_sm005_tta",
+  "loc_l22k",
+  "loc_b22k_sm005"
+ ],
+ "oracle": 0.9380863039399625,
+ "submission": "submissions/20261130-2143_ens_convnext_try.csv",
+ "time": "20261130-214320"
+}

@@ -7,11 +7,12 @@
 
 ## 0. 一句话结论
 
-**目前最好的单模型是 ConvNeXt-Large（ImageNet-22k 预训练）端到端微调，fold 0 验证准确率 0.9146（加翻转 TTA 为 0.9137）。** 从基线 0.771 到 0.915，提升主要来自三件事，按贡献从大到小：
+**最终方案是 4 个不同架构模型的等权概率平均（ConvNeXt-Large + ViT-Base + Swin-Base + ConvNeXt-Base，全部 21k/22k 预训练、全量数据训练、翻转 TTA），fold 0 估计 0.9212；最好的单模型是 ConvNeXt-Large，0.9146。** 从基线 0.771 到 0.921，提升主要来自四件事，按贡献从大到小：
 
 1. **预训练数据更接近任务**：ImageNet-1k → ImageNet-22k，+4.7 个点
 2. **解冻整个网络微调**（而不是只训练最后一层）：+3.2 个点
 3. **模型更大**：ConvNeXt-Base → Large，+1.3 个点
+4. **跨架构融合**：Large 单模型 0.9137 → 4 模型融合 0.9212，+0.75 个点
 
 分辨率 224→288 带来 +1.1，翻转 TTA 带来 0 到 +0.9（模型越强越小）。调学习率、label smoothing、384 分辨率等都在噪声范围内。
 
@@ -71,6 +72,12 @@ for k, (_, va) in enumerate(skf.split(df, df["label"])):
 | 12 | Sylvia 系列 | 只训最后一层 / 裁剪 75% / smoothing | ConvNeXt-B 1k | 0.830–0.868 | 只训最后阶段 -1.4 |
 | 13 | loc_b22k_sm005（本地） | 复现 #11 | ConvNeXt-B 22k | 0.8996（TTA 0.9043） | 与 #11 差 0.75 = 噪声 |
 | 14 | **loc_l22k（本地）** | **Base → Large** | **ConvNeXt-L 22k** | **0.9146**（TTA 0.9137） | 平台均值 **+1.3** |
+| 15 | loc_vitb21k | 换架构：ViT，lr 1e-4 | ViT-B/16 in21k @288 | 0.8518（TTA 0.8424） | 学习率太大，特征被破坏 |
+| 16 | loc_vitb21k_lr3e5 | 只改 backbone lr 1e-4 → 3e-5 | ViT-B/16 in21k @288 | 0.8912（TTA 0.8921） | **+3.9**，同一模型只改学习率 |
+| 17 | loc_swinb22k | 换架构：Swin | Swin-B 22k @224 | 0.8809（TTA 0.8902） | 比 ConvNeXt-B 低约 1 点 |
+| 18 | 融合：L + B（ConvNeXt 两个） | 等权平均 | — | 0.9146 | 与 L 单独一样，**无提升** |
+| 19 | **融合：L + ViT + Swin + B（全 TTA）** | **等权平均** | — | **0.9212** | **+0.75 vs L 单独** |
+| 20 | 全量版（fold -1） | 以上 4 个用全部数据重训 | — | 无验证 | 与各自 fold-0 版在测试集上一致率 92–95% |
 
 ### 2.2 每一步"为什么有效"
 
@@ -92,8 +99,12 @@ ConvNeXt 把图缩小 32 倍：224 → 7×7 特征图，288 → 9×9。场景图
 **(e) TTA：模型越强，帮助越小**
 1k 模型 +0.94，22k Base +0.66 / +0.47，22k Large −0.09，Cheney 一次 −0.28。翻转 TTA 相当于"让模型再看一次镜像图取平均"，能纠正"没把握"的预测。强模型本来就很有把握，可纠正的空间小。它几乎不花成本，对最终提交影响在噪声内。
 
-**(f) 学习率、label smoothing：都在噪声内**
+**(f) 学习率、label smoothing：在 ConvNeXt 上都在噪声内**
 这说明在 22k ConvNeXt 上，默认配置已经在一个"平坦的最优区"里。单模型调参到顶了，继续提分要靠**换更强的模型**或**融合不同的模型**。
+
+**(g) 但同样的学习率放到 ViT 上就不行（+3.9 的教训）**
+ViT 用 ConvNeXt 的 backbone 学习率 1e-4 只有 0.852；降到 3e-5 后 0.891，**只改一个数字涨了将近 4 个点**。原因：卷积网络自带"相邻像素相关"的结构假设，预训练特征比较"结实"；ViT 没有这种假设，所有空间关系都靠注意力权重学出来，更脆弱，步子大了容易把预训练学到的东西冲掉。
+**教训：超参数不能跨架构照搬。** 换一种模型时，学习率是第一个要重新试的参数。（ConvNeXt 上我们调了 head_lr 和 smoothing 没收获，说明"调哪个参数"同样要因模型而异。）
 
 ---
 
@@ -282,7 +293,19 @@ oracle = np.any(np.stack(list(right.values())), axis=0).mean()   # 至少一个�
 - 原因：两个都是 ConvNeXt、都是 22k 预训练，"想法"太像；而且 Base 弱一个点，平均时更多是在拖后腿。
 - 同一个模型加不加 TTA：比值 0.90–0.93，几乎是同一个模型，融合毫无意义。
 
-**下一步**：所以正在训练**不同架构**（ViT-Base in21k、Swin-Base in22k）。它们的"看图方式"不同（Transformer 看全局关系，ConvNeXt 看局部纹理），犯的错更可能不一样。
+**加入不同架构之后**（ViT-Base in21k、Swin-Base in22k，它们是 Transformer，"看图方式"和卷积网络不同）：
+
+| 组合（全部 TTA、等权） | 和 Large 的"都错/任一错" | 天花板 | 融合准确率 |
+|---|---|---|---|
+| Large 单独 | — | — | 0.9137 |
+| Large + Base（同架构） | 0.54 | 0.938 | 0.9146 |
+| Large + ViT(lr 1e-4，弱) + Swin + Base | 0.37（ViT） | 0.955 | 0.9118 ↓ |
+| **Large + ViT(lr 3e-5) + Swin + Base** | 0.42（ViT）/ 0.49（Swin） | 0.955 | **0.9212** |
+
+读这张表的三个要点：
+1. **不同架构的错误更互补**：Large 和 ViT 的共同错误比例 0.42，明显低于 Large 和 Base 的 0.54。
+2. **但成员太弱会拖后腿**：ViT 只有 0.852 时，即使最互补，融合反而降到 0.9118。只有把 ViT 训练好（0.891），融合才超过单模型。
+3. **融合的收益是 +0.75（8 张图）**，单看在噪声边缘；但它来自"预先定好成员、等权平均"，没有在验证集上调权重，所以比贪心选权重（会偏乐观）可信。融合还有一个不体现在均值上的好处：**结果的波动更小**，对 70% 的私有榜更稳。
 
 ### 4.3 两个容易踩的坑
 
@@ -310,8 +333,18 @@ python src/finetune.py --model convnext_large.fb_in22k_ft_in1k --img 288 --bs 8 
 python src/finetune.py --model convnext_large.fb_in22k_ft_in1k --img 288 --bs 8 --tta \
   --save_probs --eval_ckpt data/checkpoints/loc_l22k.pt --name loc_l22k_tta
 
-# 融合 / 生成提交
-python src/ensemble.py --members loc_l22k_tta loc_b22k_sm005_tta --name ens2
+# ViT：注意 --set_img_size 和更小的 backbone 学习率
+python src/finetune.py --model vit_base_patch16_224.augreg2_in21k_ft_in1k --img 288 --bs 16 \
+  --set_img_size --lr 3e-5 --head_lr 2e-3 --smoothing 0.05 --workers 0 --save_probs --name loc_vitb21k_lr3e5
+
+# 全量训练（每个成员一次，--fold -1；测试集概率保存下来供融合）
+python src/finetune.py <同上的模型参数> --fold -1 --tta --save_probs --name <成员>_full
+
+# 最终融合：在 fold 0 上评估 4 个成员，测试集用它们的全量版本
+python src/ensemble.py \
+  --members      loc_l22k_tta  loc_vitb21k_lr3e5_tta  loc_swinb22k_tta  loc_b22k_sm005_tta \
+  --test_members loc_l22k_full loc_vitb21k_lr3e5_full loc_swinb22k_full loc_b22k_sm005_full \
+  --name ens4_full_tta
 ```
 
 > Windows 上 `--workers 0`：脚本没有 `if __name__ == "__main__"` 保护，Windows 的多进程会重新执行整个脚本。单线程读图时 GPU 利用率约 70%，可以接受。
@@ -325,13 +358,26 @@ python src/ensemble.py --members loc_l22k_tta loc_b22k_sm005_tta --name ens2
 | 文件 | 内容 | fold 0 val | 状态 |
 |---|---|---|---|
 | `20261123-0241_ft_convnext_288_full.csv` | 1k Base 288 全量 + TTA | ~0.865（估计） | 分数未回填 |
-| `20261130-2147_convnext_large22k_fold0_tta.csv` | **22k Large fold-0 模型 + TTA** | 0.9137 | 待提交 |
+| `20261130-2147_convnext_large22k_fold0_tta.csv` | 22k Large fold-0 模型 + TTA | 0.9137 | 待提交 |
+| `20261130-2226_ens4_fold0_tta.csv` | 4 模型融合，fold-0 模型 | 0.9212 | 待提交 |
+| **`20261130-2338_ens4_full_tta.csv`** | **最终候选 1：4 模型融合，全部全量训练** | 0.9212（估计） | 待提交 |
+| **`20261130-2252_loc_l22k_full.csv`** | **最终候选 2：ConvNeXt-Large 全量 + TTA** | 0.914（估计） | 待提交 |
 
-**待办（按优先级）**
-1. 确认 22k 预训练合规（所有 0.90+ 的模型都依赖它）。
-2. 等 ViT / Swin 结果，做跨架构融合分析。
-3. 用全量数据重训最终成员（Large 全量约 25 分钟），作为最终提交。
-4. 最终选 2 个：一个"最好的单模型全量版"，一个"融合版"，用本地验证选，不看公开榜。
+**最终 2 个提交的建议**：选上面两个"最终候选"。一个是融合（期望值最高），一个是最强单模型（作为对照和保险）。两者都按本地验证选出，不依赖公开榜。
+
+**待办**
+1. 确认 22k / 21k 预训练合规（所有 0.89+ 的模型都依赖它）。
+2. 把公开榜分数回填到 experiment_log。
+3. Gradescope：最终权重（4 个 `*_full.pt`，在 `data/checkpoints/`）、本报告、运行说明（第 5 节）。
+
+**最终 4 个成员的完整配置**（全部 10 epoch、head_lr 2e-3、smoothing 0.05、weight decay 0.05、warmup 1 epoch + cosine、翻转 TTA）：
+
+| 成员 | timm 名称 | 分辨率 | batch | backbone lr | fold-0 val（TTA） |
+|---|---|---|---|---|---|
+| ConvNeXt-Large | `convnext_large.fb_in22k_ft_in1k` | 288 | 8 × 累积 2 | 1e-4 | 0.9137 |
+| ConvNeXt-Base | `convnext_base.fb_in22k_ft_in1k` | 288 | 16 | 1e-4 | 0.9043 |
+| ViT-Base/16 | `vit_base_patch16_224.augreg2_in21k_ft_in1k`（`--set_img_size`） | 288 | 16 | 3e-5 | 0.8921 |
+| Swin-Base | `swin_base_patch4_window7_224.ms_in22k_ft_in1k` | 224 | 16 | 1e-4 | 0.8902 |
 
 **关于 0.95 的目标**：公开文献中 Indoor67 的最好结果在 90% 左右（如 [FOSNet, 2019](https://arxiv.org/pdf/1907.07570)，90.37%，首次超过 90%）。我们已在这个水平之上。部分类别本身就有歧义（concert_hall / auditorium、deli / bakery），实际可达范围估计在 0.92–0.93。
 

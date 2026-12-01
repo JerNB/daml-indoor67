@@ -1,0 +1,28 @@
+{
+ "name": "ens_try_swin",
+ "user": "Jerry",
+ "model": "ensemble",
+ "fold": 0,
+ "val_acc": 0.9118198874296435,
+ "members": [
+  "loc_l22k",
+  "loc_swinb22k",
+  "loc_b22k_sm005",
+  "loc_vitb21k"
+ ],
+ "weights": [
+  0.25,
+  0.25,
+  0.25,
+  0.25
+ ],
+ "test_members": [
+  "loc_l22k",
+  "loc_swinb22k",
+  "loc_b22k_sm005",
+  "loc_vitb21k"
+ ],
+ "oracle": 0.9549718574108818,
+ "submission": "submissions/20261130-2211_ens_try_swin.csv",
+ "time": "20261130-221122"
+}

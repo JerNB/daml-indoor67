@@ -1,0 +1,33 @@
+{
+ "name": "loc_vitb21k_lr3e5",
+ "user": "Jerry",
+ "model": "vit_base_patch16_224.augreg2_in21k_ft_in1k",
+ "fold": 0,
+ "seed": 42,
+ "val_acc": 0.8911819887429644,
+ "best_epoch": 8,
+ "epochs": 10,
+ "lr": 3e-05,
+ "head_lr": 0.002,
+ "wd": 0.05,
+ "smoothing": 0.05,
+ "bs": 16,
+ "accum": 1,
+ "img": 288,
+ "limit": 0,
+ "tta": false,
+ "eval_ckpt": "",
+ "history": [
+  0.7692,
+  0.8302,
+  0.8377,
+  0.8527,
+  0.879,
+  0.8799,
+  0.8846,
+  0.8912,
+  0.8893,
+  0.8902
+ ],
+ "time": "20261130-222448"
+}
