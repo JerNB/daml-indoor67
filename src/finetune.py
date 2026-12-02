@@ -48,6 +48,12 @@ ap.add_argument("--set_img_size", action="store_true",
                 help="pass --img to the model (needed for ViT/Swin at a non-native resolution; not for ConvNeXt)")
 ap.add_argument("--save_probs", action="store_true",
                 help="save val + test class probabilities to results/probs/ (input for src/ensemble.py)")
+ap.add_argument("--no_wd_1d", action="store_true",
+                help="no weight decay on 1-D params (biases, norm weights) and pos/cls tokens")
+ap.add_argument("--llrd", type=float, default=1.0,
+                help="layer-wise lr decay: each layer below the top gets lr *= llrd (1 = off; use on ViT)")
+ap.add_argument("--ema", type=float, default=0.0,
+                help="also keep an exponential moving average of the weights with this decay (0 = off)")
 a = ap.parse_args()
 
 set_seed()
@@ -117,8 +123,28 @@ val_loader = loader(va_df, eval_tf, shuffle=False) if len(va_df) else None
 head = list(model.get_classifier().parameters())
 head_ids = {id(p) for p in head}
 body = [p for p in model.parameters() if id(p) not in head_ids]
-opt = torch.optim.AdamW([{"params": body, "lr": a.lr}, {"params": head, "lr": a.head_lr}],
-                        weight_decay=a.wd)
+if not a.no_wd_1d and a.llrd == 1.0:                      # default: exactly the original two groups
+    groups = [{"params": body, "lr": a.lr}, {"params": head, "lr": a.head_lr}]
+else:
+    # Finer groups keyed by (lr, weight decay). Layer ids come from timm's group_matcher
+    # (ViT: patch_embed=0, block i = i+1, final norm = 12); the top backbone layer keeps lr = --lr.
+    from timm.models._manipulate import group_parameters
+    layer = group_parameters(model, model.group_matcher(coarse=False), reverse=True)
+    top = max(layer[n] for n, p in model.named_parameters() if id(p) not in head_ids)
+    skip_wd = set(getattr(model, "no_weight_decay", lambda: set())())
+    by_key = {}
+    for n, p in model.named_parameters():
+        is_head = id(p) in head_ids
+        lr = a.head_lr if is_head else a.lr * a.llrd ** (top - layer[n])
+        wd = 0.0 if a.no_wd_1d and (p.ndim <= 1 or n in skip_wd) else a.wd
+        by_key.setdefault((lr, wd, is_head), []).append(p)
+    groups = [{"params": ps, "lr": lr, "weight_decay": wd} for (lr, wd, _), ps in by_key.items()]
+    n_grouped = sum(len(g["params"]) for g in groups)
+    assert n_grouped == len(list(model.parameters())) == len({id(p) for g in groups for p in g["params"]})
+    lrs = sorted({g["lr"] for g in groups})
+    print(f"param groups: {len(groups)}, lr min {lrs[0]:.2e} max-backbone {a.lr:.2e} head {a.head_lr:.2e}, "
+          f"no-wd params {sum(p.numel() for g in groups if g['weight_decay'] == 0 for p in g['params']):,}")
+opt = torch.optim.AdamW(groups, weight_decay=a.wd)
 
 # Learning-rate schedule: 1 epoch of warmup (ramp up from ~0), then cosine decay to 0.
 per_ep = len(train_loader) // a.accum                     # optimizer steps per epoch
@@ -133,16 +159,36 @@ loss_fn = nn.CrossEntropyLoss(label_smoothing=a.smoothing)
 scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
 
+ema = None
+if a.ema:                                                 # a slow-moving copy of the weights
+    import copy
+    ema = copy.deepcopy(model).eval()
+    for p in ema.parameters():
+        p.requires_grad_(False)
+n_updates, n_skipped = 0, 0
+
+
 @torch.no_grad()
-def predict(dl):
-    model.eval()                                          # evaluation mode (no dropout etc.)
+def ema_update():
+    d = min(a.ema, (1 + n_updates) / (10 + n_updates))    # warm-up: early on, follow the model closely
+    for e, p in zip(ema.state_dict().values(), model.state_dict().values()):
+        if e.dtype.is_floating_point:
+            e.mul_(d).add_(p.detach(), alpha=1 - d)
+        else:
+            e.copy_(p)
+
+
+@torch.no_grad()
+def predict(dl, net=None):
+    net = net or model
+    net.eval()                                            # evaluation mode (no dropout etc.)
     out = []
     for x, _ in dl:
         x = x.to(dev)
         with torch.autocast(device_type=dev, dtype=torch.float16, enabled=use_amp):
-            prob = model(x).float().softmax(1)            # 67 class probabilities per image
+            prob = net(x).float().softmax(1)              # 67 class probabilities per image
             if a.tta:                                     # also look at the mirrored image
-                prob = (prob + model(torch.flip(x, dims=[3])).float().softmax(1)) / 2
+                prob = (prob + net(torch.flip(x, dims=[3])).float().softmax(1)) / 2
         out.append(prob.cpu())
     return torch.cat(out).numpy()                         # (n_images, 67); argmax(1) = predicted class
 
@@ -153,9 +199,9 @@ def test_loader():
     return sample, loader(test, eval_tf, shuffle=False)
 
 
-def save_probs(split, ids, probs):
+def save_probs(split, ids, probs, tag=""):
     Path("results/probs").mkdir(parents=True, exist_ok=True)
-    fn = f"results/probs/{a.name}_{split}.npz"
+    fn = f"results/probs/{a.name}{tag}_{split}.npz"
     np.savez_compressed(fn, ids=np.asarray(ids).astype(str), probs=probs.astype(np.float16),
                         model=a.model, fold=a.fold, img=a.img, tta=a.tta)
     print("probs ->", fn)
@@ -168,6 +214,8 @@ ckpt_dir = root / "checkpoints"
 ckpt_dir.mkdir(exist_ok=True)
 ckpt = ckpt_dir / f"{a.name}.pt"
 best_acc, best_ep, history = -1.0, 0, []
+ema_ckpt = ckpt_dir / f"{a.name}_ema.pt"
+best_ema, best_ema_ep, ema_history = -1.0, 0, []
 
 if a.eval_ckpt:                                           # reuse trained weights, no training
     model.load_state_dict(torch.load(a.eval_ckpt, map_location=dev))
@@ -186,8 +234,15 @@ for ep in range(1, 0 if a.eval_ckpt else a.epochs + 1):
             loss = loss_fn(model(x), y)                   # forward pass: how wrong are we?
         scaler.scale(loss / a.accum).backward()           # backward pass: gradients ADD UP across batches
         if (i + 1) % a.accum == 0:                        # every `accum` batches: one real update
+            scale_before = scaler.get_scale()
             scaler.step(opt)                              # nudge every parameter downhill
             scaler.update()
+            if use_amp and scaler.get_scale() < scale_before:
+                n_skipped += 1                            # fp16 overflow: AMP skipped this update
+            else:
+                n_updates += 1
+                if ema is not None:
+                    ema_update()
             sched.step()
             opt.zero_grad(set_to_none=True)
         total += loss.item() * len(y)
@@ -201,6 +256,13 @@ for ep in range(1, 0 if a.eval_ckpt else a.epochs + 1):
         if acc > best_acc:                                # keep the best epoch's weights
             best_acc, best_ep = acc, ep
             torch.save(model.state_dict(), ckpt)
+        if ema is not None:
+            e_acc = float((predict(val_loader, ema).argmax(1) == va_df["y"].values).mean())
+            ema_history.append(round(e_acc, 4))
+            msg += f"  ema_acc {e_acc:.4f}"
+            if e_acc > best_ema:
+                best_ema, best_ema_ep = e_acc, ep
+                torch.save(ema.state_dict(), ema_ckpt)
     print(msg + f"  ({time.time() - t0:.0f}s)", flush=True)
 
 # ---------------------------------------------------------------------------
@@ -210,17 +272,26 @@ stamp = time.strftime("%Y%m%d-%H%M%S")
 rec = dict(name=a.name, user=who(), model=a.model, fold=a.fold, seed=SEED, val_acc=None,
            best_epoch=None, epochs=a.epochs, lr=a.lr, head_lr=a.head_lr, wd=a.wd,
            smoothing=a.smoothing, bs=a.bs, accum=a.accum, img=a.img, limit=a.limit, tta=a.tta,
-           eval_ckpt=a.eval_ckpt, history=history, time=stamp)
+           eval_ckpt=a.eval_ckpt, history=history, time=stamp,
+           no_wd_1d=a.no_wd_1d, llrd=a.llrd, ema=a.ema, n_updates=n_updates, n_skipped_amp=n_skipped)
+print(f"optimizer updates {n_updates}, skipped by AMP overflow {n_skipped}")
 
 if val_loader is not None:
     print(f"best val_acc {best_acc:.4f} at epoch {best_ep}; weights -> {ckpt}")
     rec.update(val_acc=best_acc, best_epoch=best_ep)
+    if ema is not None:
+        print(f"best ema_acc {best_ema:.4f} at epoch {best_ema_ep}; weights -> {ema_ckpt}")
+        rec.update(ema_val_acc=best_ema, ema_best_epoch=best_ema_ep, ema_history=ema_history, ema_weights=str(ema_ckpt))
     if a.save_probs:
         if not a.eval_ckpt:                               # model holds the LAST epoch; reload the best one
             model.load_state_dict(torch.load(ckpt, map_location=dev))
         save_probs("val", va_df["id"].values, predict(val_loader))
         sample, tl = test_loader()
         save_probs("test", sample["id"].values, predict(tl))
+        if ema is not None:                               # best EMA weights, saved as <name>_ema
+            ema.load_state_dict(torch.load(ema_ckpt, map_location=dev))
+            save_probs("val", va_df["id"].values, predict(val_loader, ema), "_ema")
+            save_probs("test", sample["id"].values, predict(tl, ema), "_ema")
 else:
     # fold == -1: trained on everything; save final weights and predict the test set
     if not a.eval_ckpt:

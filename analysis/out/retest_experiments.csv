@@ -1,0 +1,19 @@
+﻿id,experiment,status,result,artifacts
+A1,复现 4 模型 fold-0 基线,done,982/1066 = 0.921201，与 Codex 复算一致；完整性检查全通过,analysis/out/a1_env.json
+A2,错误清单与缩略图,done,84 错：36 成员有对、48 全错；主因相近类别（约 60）；疑似标签歧义约 8；裁剪丢边缘线索基本未见,"analysis/out/a2_*.csv, a2_sheet_*.jpg"
+rerun,fold 0 同配置重跑 L、B,done,逐张预测与原跑完全相同（0/0）→ 本机训练确定性；旧的 0.75 点差异来自跨环境,"results/probs/c_l22k_f0_tta, c_b22k_f0_tta"
+E01,推理改 bicubic 插值,negative,融合 0.9212→0.9174（0/4）；与训练用的 bilinear 不一致,analysis/out/b_results_fold0.csv
+E02,crop_pct 1.0,negative,融合 0.9184（7/10）,analysis/out/b_results_fold0.csv
+E03,长边三裁剪 + 翻转（6 次前向）,"positive, 3-fold confirmed",三折：L .9080→.9121 (27/14 p=.06)，B +0.72 (p=.003)，ViT +1.34 (p<.001)，Swin +0.93 (p=.001)；L+B .9143→.9171 (21/12 p=.16),"analysis/out/b_results_fold{0,1,2}.csv"
+E04,整图压缩为正方形,neutral,fold0 融合 0.9212（15/15）,analysis/out/b_results_fold0.csv
+E04c,base + 整图（4 次前向）,weak positive,三折 L+B .9159；弱于 E03,"analysis/out/b_results_fold{0,1,2}.csv"
+C1,4 个基线成员补 fold 1、2,done,三折合并：L .9080，B .8952，Swin .8815，ViT .8796；ens4 .9134；L+B .9143（两者 42/45 p=.83）；融合 vs L 单独 显著,"analysis/out/c_per_fold.csv, c_pooled.csv"
+E05,1-D 参数免 weight decay（ConvNeXt-B）,negative,三折 .8940 vs .8952（48/52）,results/probs/e05_*
+E06,ViT LLRD 0.8,"positive, 3-fold",三折 .8908 vs .8796（100/63），每折都为正；但加入融合 L+B+ViT_llrd .9149 vs L+B .9143 无差别,results/probs/e06_*
+E07,EMA decay 0.998,negative,L −0.25（49/57），B +0.22（26/19），ViT/Swin 近 0；不采用,results/probs/*_ema_tta_*
+E08,更温和随机裁剪,not run,A2 未显示裁剪丢失视野是主要错因；E02 视野变宽也无效,
+E09,弱 Mixup,not run,次优先；时间留给已确认方向,
+D1,温度校准后融合,not run,融合成员间差异已不显著（三折 0.913–0.915），预期收益小,
+D2,convnextv2_base.fcmae_ft_in22k_in1k_384,not run,22k 预训练合规性尚未确认；且需新训练,
+D3,全量训练时长/权重平均,not run,无全量 holdout；EMA 已显示无益,
+FINAL,全量 L+B + E03 推理,produced,submissions/20261201-2127_ens_LB_full_e03.csv；三折估计 ~0.917（开发集估计，非全量实测）,analysis/predict_test_e03.py
