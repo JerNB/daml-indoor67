@@ -1,0 +1,10 @@
+{
+ "name": "baseline",
+ "user": "Cheney",
+ "model": "resnet50.a1_in1k",
+ "C": 1.0,
+ "fold": 0,
+ "seed": 42,
+ "val_acc": 0.7711069418386491,
+ "time": "20261130-043044"
+}

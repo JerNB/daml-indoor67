@@ -1,0 +1,32 @@
+{
+ "name": "cheney_22k_288_sm005",
+ "user": "Cheney",
+ "model": "convnext_base.fb_in22k_ft_in1k",
+ "fold": 0,
+ "seed": 42,
+ "val_acc": 0.9071294559099438,
+ "best_epoch": 9,
+ "epochs": 10,
+ "lr": 0.0001,
+ "head_lr": 0.002,
+ "wd": 0.05,
+ "smoothing": 0.05,
+ "bs": 16,
+ "img": 288,
+ "limit": 0,
+ "tta": false,
+ "eval_ckpt": "",
+ "history": [
+  0.7852,
+  0.8537,
+  0.8696,
+  0.8809,
+  0.8893,
+  0.8949,
+  0.9043,
+  0.9006,
+  0.9071,
+  0.9062
+ ],
+ "time": "20261130-055144"
+}
