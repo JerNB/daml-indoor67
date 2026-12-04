@@ -31,6 +31,8 @@ import argparse
 ap = argparse.ArgumentParser()
 ap.add_argument("--fold", type=int, default=0, help="0 = original loc_* checkpoints; k = queue4's c_*_fk checkpoints")
 ap.add_argument("--variants", nargs="+", default=None, help="subset of variants to run (default: all)")
+ap.add_argument("--custom", nargs=3, metavar=("NAME", "ARCH", "IMG"),
+                help="run one other checkpoint instead of the 4 baseline members")
 args = ap.parse_args()
 F0 = ["loc_l22k", "loc_vitb21k_lr3e5", "loc_swinb22k", "loc_b22k_sm005"]
 FK = [f"c_l22k_f{args.fold}", f"c_vit_f{args.fold}", f"c_swin_f{args.fold}", f"c_b22k_f{args.fold}"]
@@ -41,6 +43,8 @@ MEMBERS = [  # name, timm model, img, extra create kwargs  (same as the training
     (NAMES[2], "swin_base_patch4_window7_224.ms_in22k_ft_in1k", 224, {}),
     (NAMES[3], "convnext_base.fb_in22k_ft_in1k", 288, {}),
 ]
+if args.custom:
+    MEMBERS = [(args.custom[0], args.custom[1], int(args.custom[2]), {})]
 root = data_root()
 OUT = Path("analysis/out/b_probs"); OUT.mkdir(parents=True, exist_ok=True)
 classes = pd.read_csv(root / "classes.csv")["label"].tolist()

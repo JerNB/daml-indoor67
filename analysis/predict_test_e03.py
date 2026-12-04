@@ -20,8 +20,17 @@ from common import data_root
 root = data_root()
 classes = pd.read_csv(root / "classes.csv")["label"].tolist()
 sample = pd.read_csv(root / "sample_submission.csv")
-MEMBERS = [("loc_l22k_full", "convnext_large.fb_in22k_ft_in1k"), ("loc_b22k_sm005_full", "convnext_base.fb_in22k_ft_in1k")]
+import argparse
+ap = argparse.ArgumentParser()
+ap.add_argument("--members", nargs="+", default=["L", "B"], choices=["L", "B", "V2L"],
+                help="L = ConvNeXt-Large, B = ConvNeXt-Base, V2L = ConvNeXt V2-Large (full-data checkpoints)")
+args = ap.parse_args()
+ALL = {"L": ("loc_l22k_full", "convnext_large.fb_in22k_ft_in1k"), "B": ("loc_b22k_sm005_full", "convnext_base.fb_in22k_ft_in1k"),
+       "V2L": ("v2l_full", "convnextv2_large.fcmae_ft_in22k_in1k")}
+MEMBERS = [ALL[m] for m in args.members]
 IMG = 288
+Path("submissions").mkdir(exist_ok=True)
+Path("results/probs").mkdir(parents=True, exist_ok=True)
 
 
 def three_crops(im):
@@ -56,9 +65,11 @@ P = [run(n, a) for n, a in MEMBERS]
 pred = (sum(P) / len(P)).argmax(1)
 sub = pd.DataFrame({"id": sample["id"], "label": [classes[k] for k in pred]})
 assert len(sub) == len(sample) and sub["id"].is_unique and sub["label"].isin(classes).all()
-out = f"submissions/{time.strftime('%Y%m%d-%H%M')}_ens_LB_full_e03.csv"
+tag = "ens_LB_full_e03" if len(MEMBERS) > 1 else f"{MEMBERS[0][0]}_e03"
+out = f"submissions/{time.strftime('%Y%m%d-%H%M')}_{tag}.csv"
 sub.to_csv(out, index=False)
 print(f"wrote {out} in {time.time() - t0:.0f}s")
-for f in ["20261201-1416_ens_convnext_LB_full_tta", "20261130-2338_ens4_full_tta", "20261130-2252_loc_l22k_full"]:
-    o = pd.read_csv(f"submissions/{f}.csv")
-    print(f"agreement with {f}: {(o.label.values == sub.label.values).mean():.4f}")
+for f in sorted(Path("submissions").glob("*.csv"))[-6:]:              # compare with the latest earlier files
+    o = pd.read_csv(f)
+    if len(o) == len(sub) and str(f).replace("\\", "/") != out:
+        print(f"agreement with {f.name}: {(o.label.values == sub.label.values).mean():.4f}")
