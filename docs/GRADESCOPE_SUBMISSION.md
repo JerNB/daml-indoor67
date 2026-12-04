@@ -71,7 +71,9 @@ python src/finetune.py --model convnext_base.fb_in22k_ft_in1k --img 288 --bs 16 
 
 To validate a configuration instead of training on all data, use `--fold k` (k = 0..4). This trains on the other 4 folds, keeps the best-epoch weights and prints validation accuracy. On Windows, `--workers 0` is required.
 
-**Final weights:** `loc_l22k_full.pt` (749 MB) and `loc_b22k_sm005_full.pt` (334 MB). They are too large for git: **[FILL IN upload location / link]**.
+**Final weights** (too large for git; attached to the GitHub release [v1.0-final](https://github.com/JerNB/daml-indoor67/releases/tag/v1.0-final)). Put them in `$DATA_ROOT/checkpoints/`:
+- `loc_l22k_full.pt` (749 MB, pick 1): https://github.com/JerNB/daml-indoor67/releases/download/v1.0-final/loc_l22k_full.pt
+- `loc_b22k_sm005_full.pt` (334 MB, pick 2): https://github.com/JerNB/daml-indoor67/releases/download/v1.0-final/loc_b22k_sm005_full.pt
 
 Re-running step 2 with the provided weights reproduces the submitted csv exactly (we checked: all 1340 predictions identical). Re-training is deterministic on our machine, since a repeated run gave identical per-image predictions. On a different GPU or library version, expect differences of up to about 1 point.
 
