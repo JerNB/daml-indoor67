@@ -105,7 +105,7 @@ Full write-ups (Chinese): `docs/REPORT_zh.md`, `docs/RETEST_REPORT_zh.md`; exper
 
 | Member | Contribution |
 |---|---|
-| Jerry (lead) | Built the shared pipeline the whole team used: repository layout, stratified 5-fold split, ResNet50 linear-probe baseline, the fine-tuning script (mixed precision, gradient accumulation, warm-up + cosine schedule, flip TTA, probability saving), ensembling and submission scripts with format checks, and the team experiment log. Ran all local GPU experiments: ConvNeXt-L, ConvNeXt-B reproduction, ViT-B/16 (incl. learning-rate fix), Swin-B, 4-model and L+B ensembles. Designed and ran the 3-fold retest: paired sign tests, test-time view study (found the 3-crop E03 used in the final submission), EMA / weight-decay / layer-wise-lr ablations, error analysis, ConvNeXt V2-L comparison. Trained the final full-data models, produced and verified both Kaggle submissions, checked reproducibility, confirmed rule compliance with the TA, and wrote the reports and this document. |
+| Jerry (lead) | Built the shared pipeline (data split, fine-tuning, ensembling and submission scripts) and ran all local GPU experiments (ConvNeXt-L/B, ViT, Swin, ensembles, ConvNeXt V2-L). Designed the 3-fold retest that found the final 3-crop TTA; trained the final models, verified the submissions and wrote the reports. |
 | Kevin | head learning-rate experiments (ConvNeXt-B 22k) |
 | Cheney | 384-px and label-smoothing experiments (ConvNeXt-B 22k) |
 | Sylvia | partial fine-tuning, crop-scale and smoothing experiments (ConvNeXt-B 1k) |
