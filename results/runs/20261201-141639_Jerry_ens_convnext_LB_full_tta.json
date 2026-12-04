@@ -1,0 +1,22 @@
+{
+ "name": "ens_convnext_LB_full_tta",
+ "user": "Jerry",
+ "model": "ensemble",
+ "fold": 0,
+ "val_acc": 0.9136960600375235,
+ "members": [
+  "loc_l22k_tta",
+  "loc_b22k_sm005_tta"
+ ],
+ "weights": [
+  0.5,
+  0.5
+ ],
+ "test_members": [
+  "loc_l22k_full",
+  "loc_b22k_sm005_full"
+ ],
+ "oracle": 0.9362101313320825,
+ "submission": "submissions/20261201-1416_ens_convnext_LB_full_tta.csv",
+ "time": "20261201-141639"
+}

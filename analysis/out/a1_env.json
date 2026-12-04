@@ -1,0 +1,91 @@
+{
+ "torch": "2.11.0+cu128",
+ "cuda": "12.8",
+ "timm": "1.0.31",
+ "torchvision": "0.26.0+cu128",
+ "gpu": "NVIDIA GeForce RTX 5070 Laptop GPU",
+ "python": "3.13.12",
+ "numpy": "2.5.4",
+ "git_commit": "6cca94c8f5a74014149a57708b690748ff9a5502",
+ "git_dirty": [
+  "?? analysis/",
+  "?? results/runs/20261130-222556_Jerry_tmp.json",
+  "?? results/runs/20261130-222557_Jerry_tmp.json",
+  "?? results/runs/20261201-141639_Jerry_ens_convnext_LB_full_tta.json"
+ ],
+ "sha_folds": "9cbe17c9e1b1fc08",
+ "sha_classes": "4365d388c4e58d2b",
+ "sha_train": "e8e744cccc840ecc",
+ "ckpt_fingerprint": {
+  "loc_b22k_sm005.pt": "c09aaeabd7e871a6",
+  "loc_b22k_sm005_full.pt": "2ad63ae7cf1ad8d6",
+  "loc_l22k.pt": "df3bad379f29129a",
+  "loc_l22k_full.pt": "e5ab581d275dae31",
+  "loc_swinb22k.pt": "605bc6ebd8b5d170",
+  "loc_swinb22k_full.pt": "67455745aa86bc70",
+  "loc_vitb21k.pt": "5b54c7fa7abc9a5d",
+  "loc_vitb21k_lr3e5.pt": "1c97836a202e99f6",
+  "loc_vitb21k_lr3e5_full.pt": "400caa55210f23e4"
+ },
+ "checks": {
+  "loc_l22k_tta": {
+   "n": 1066,
+   "unique": true,
+   "same_order": true,
+   "n_classes": 67,
+   "finite": true,
+   "rowsum_min": 0.9997210502624512,
+   "rowsum_max": 1.0002546310424805,
+   "all_fold0": true,
+   "model": "convnext_large.fb_in22k_ft_in1k",
+   "fold": 0,
+   "tta": true
+  },
+  "loc_vitb21k_lr3e5_tta": {
+   "n": 1066,
+   "unique": true,
+   "same_order": true,
+   "n_classes": 67,
+   "finite": true,
+   "rowsum_min": 0.9997150897979736,
+   "rowsum_max": 1.0002670288085938,
+   "all_fold0": true,
+   "model": "vit_base_patch16_224.augreg2_in21k_ft_in1k",
+   "fold": 0,
+   "tta": true
+  },
+  "loc_swinb22k_tta": {
+   "n": 1066,
+   "unique": true,
+   "same_order": true,
+   "n_classes": 67,
+   "finite": true,
+   "rowsum_min": 0.9997458457946777,
+   "rowsum_max": 1.0002899169921875,
+   "all_fold0": true,
+   "model": "swin_base_patch4_window7_224.ms_in22k_ft_in1k",
+   "fold": 0,
+   "tta": true
+  },
+  "loc_b22k_sm005_tta": {
+   "n": 1066,
+   "unique": true,
+   "same_order": true,
+   "n_classes": 67,
+   "finite": true,
+   "rowsum_min": 0.9997062683105469,
+   "rowsum_max": 1.0002787113189697,
+   "all_fold0": true,
+   "model": "convnext_base.fb_in22k_ft_in1k",
+   "fold": 0,
+   "tta": true
+  }
+ },
+ "ensemble_correct": "982/1066 = 0.921201",
+ "singles": {
+  "loc_l22k_tta": 0.913696,
+  "loc_vitb21k_lr3e5_tta": 0.89212,
+  "loc_swinb22k_tta": 0.890244,
+  "loc_b22k_sm005_tta": 0.904315
+ }
+}

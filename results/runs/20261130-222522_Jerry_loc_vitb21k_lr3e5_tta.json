@@ -1,0 +1,22 @@
+{
+ "name": "loc_vitb21k_lr3e5_tta",
+ "user": "Jerry",
+ "model": "vit_base_patch16_224.augreg2_in21k_ft_in1k",
+ "fold": 0,
+ "seed": 42,
+ "val_acc": 0.8921200750469043,
+ "best_epoch": 0,
+ "epochs": 10,
+ "lr": 3e-05,
+ "head_lr": 0.002,
+ "wd": 0.05,
+ "smoothing": 0.05,
+ "bs": 16,
+ "accum": 1,
+ "img": 288,
+ "limit": 0,
+ "tta": true,
+ "eval_ckpt": "data/checkpoints/loc_vitb21k_lr3e5.pt",
+ "history": [],
+ "time": "20261130-222522"
+}

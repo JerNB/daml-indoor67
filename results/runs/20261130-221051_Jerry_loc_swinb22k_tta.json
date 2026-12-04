@@ -1,0 +1,22 @@
+{
+ "name": "loc_swinb22k_tta",
+ "user": "Jerry",
+ "model": "swin_base_patch4_window7_224.ms_in22k_ft_in1k",
+ "fold": 0,
+ "seed": 42,
+ "val_acc": 0.8902439024390244,
+ "best_epoch": 0,
+ "epochs": 10,
+ "lr": 0.0001,
+ "head_lr": 0.002,
+ "wd": 0.05,
+ "smoothing": 0.05,
+ "bs": 16,
+ "accum": 1,
+ "img": 224,
+ "limit": 0,
+ "tta": true,
+ "eval_ckpt": "data/checkpoints/loc_swinb22k.pt",
+ "history": [],
+ "time": "20261130-221051"
+}

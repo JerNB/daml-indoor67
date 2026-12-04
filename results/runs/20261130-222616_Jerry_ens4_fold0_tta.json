@@ -1,0 +1,28 @@
+{
+ "name": "ens4_fold0_tta",
+ "user": "Jerry",
+ "model": "ensemble",
+ "fold": 0,
+ "val_acc": 0.9212007504690432,
+ "members": [
+  "loc_l22k_tta",
+  "loc_vitb21k_lr3e5_tta",
+  "loc_swinb22k_tta",
+  "loc_b22k_sm005_tta"
+ ],
+ "weights": [
+  0.25,
+  0.25,
+  0.25,
+  0.25
+ ],
+ "test_members": [
+  "loc_l22k_tta",
+  "loc_vitb21k_lr3e5_tta",
+  "loc_swinb22k_tta",
+  "loc_b22k_sm005_tta"
+ ],
+ "oracle": 0.9549718574108818,
+ "submission": "submissions/20261130-2226_ens4_fold0_tta.csv",
+ "time": "20261130-222616"
+}
