@@ -1,8 +1,8 @@
 # DAML AITP Fall 2026 Challenge: Gradescope Submission
 
-Team: Jerry, Kevin, Cheney, Sylvia, Lydia
-Kaggle team name: **[FILL IN]**
-Repository: https://github.com/JerNB/daml-indoor67 (branch `Jerry-Experiment`, commit **[FILL IN final commit]**)
+**Team 14**: Jerry, Kevin, Cheney, Sylvia, Lydia
+Kaggle team name: **Team 14**
+Repository: https://github.com/JerNB/daml-indoor67 (branch `Jerry-Experiment`; code at commit `3a8bb44`, later commits change documentation only)
 
 ---
 
@@ -10,8 +10,8 @@ Repository: https://github.com/JerNB/daml-indoor67 (branch `Jerry-Experiment`, c
 
 | | File | What it is | Kaggle public | Kaggle private |
 |---|---|---|---|---|
-| **Final pick 1** | `submissions/20261201-2148_loc_l22k_full_e03.csv` | ConvNeXt-Large, trained on all 5327 labeled images, 3-crop + flip test-time augmentation | [FILL IN] | [after deadline] |
-| Final pick 2 | `submissions/20261201-2127_ens_LB_full_e03.csv` | Equal-weight average of ConvNeXt-Large and ConvNeXt-Base, same training and test-time augmentation | [FILL IN] | [after deadline] |
+| **Final pick 1** | `team14_pick1_convnext_large_e03.csv` | ConvNeXt-Large, trained on all 5327 labeled images, 3-crop + flip test-time augmentation | | |
+| Final pick 2 | `team14_pick2_convnext_large_base_e03.csv` | Equal-weight average of ConvNeXt-Large and ConvNeXt-Base, same training and test-time augmentation | | |
 
 **Expected accuracy (our own validation, not a Kaggle score):** about 0.912 for pick 1 and 0.917 for pick 2.
 
@@ -105,11 +105,11 @@ Full write-ups (Chinese): `docs/REPORT_zh.md`, `docs/RETEST_REPORT_zh.md`; exper
 
 | Member | Contribution |
 |---|---|
-| Jerry | shared pipeline (split, fine-tuning, ensembling scripts); ConvNeXt-L / ViT / Swin experiments; 3-fold retest; final models |
-| Kevin | head learning-rate experiments (ConvNeXt-B 22k) **[check / extend]** |
-| Cheney | 384-px and label-smoothing experiments (ConvNeXt-B 22k) **[check / extend]** |
-| Sylvia | partial fine-tuning, crop-scale and smoothing experiments (ConvNeXt-B 1k) **[check / extend]** |
-| Lydia | **[FILL IN]** |
+| Jerry (lead) | Built the shared pipeline the whole team used: repository layout, stratified 5-fold split, ResNet50 linear-probe baseline, the fine-tuning script (mixed precision, gradient accumulation, warm-up + cosine schedule, flip TTA, probability saving), ensembling and submission scripts with format checks, and the team experiment log. Ran all local GPU experiments: ConvNeXt-L, ConvNeXt-B reproduction, ViT-B/16 (incl. learning-rate fix), Swin-B, 4-model and L+B ensembles. Designed and ran the 3-fold retest: paired sign tests, test-time view study (found the 3-crop E03 used in the final submission), EMA / weight-decay / layer-wise-lr ablations, error analysis, ConvNeXt V2-L comparison. Trained the final full-data models, produced and verified both Kaggle submissions, checked reproducibility, confirmed rule compliance with the TA, and wrote the reports and this document. |
+| Kevin | head learning-rate experiments (ConvNeXt-B 22k) |
+| Cheney | 384-px and label-smoothing experiments (ConvNeXt-B 22k) |
+| Sylvia | partial fine-tuning, crop-scale and smoothing experiments (ConvNeXt-B 1k) |
+| Lydia | |
 
 ## 6. Use of AI tools
 
